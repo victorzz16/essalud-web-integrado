@@ -84,6 +84,58 @@ import {
         </div>
       }
 
+      @if(tab==='Solicitudes') {
+        <div class="toolbar">
+          <div><h2>Solicitudes de acceso</h2><small class="muted">Revisa las solicitudes de asegurados y profesionales antes de crear sus cuentas.</small></div>
+          <button class="secondary" [disabled]="busy" (click)="loadAccessRequests()">↻ Actualizar</button>
+        </div>
+        <div class="request-review-note">
+          <strong>Proceso de aprobación</strong>
+          <span>Al aprobar, la cuenta queda habilitada. El solicitante podrá recuperar la contraseña temporal una sola vez verificando la contraseña de solicitud que creó al registrarse.</span>
+        </div>
+        <div class="table-wrap">
+          <table>
+            <thead><tr><th>Solicitante</th><th>Tipo</th><th>DNI / Correo</th><th>Especialidad</th><th>Sede</th><th>Fecha</th><th>Estado</th><th>Acción administrativa</th></tr></thead>
+            <tbody>
+              @for(r of accessRequests;track r.id){
+                <tr>
+                  <td><strong>{{r.name}}</strong></td>
+                  <td>{{r.request_type==='PACIENTE'?'Asegurado':'Profesional'}}</td>
+                  <td>{{r.dni}}<small class="request-email">{{r.email}}</small></td>
+                  <td>{{r.specialty || '—'}}</td>
+                  <td>{{r.facility || '—'}}</td>
+                  <td>{{r.created_at|date:'dd/MM/yyyy HH:mm':'-0500'}}</td>
+                  <td><span class="badge" [class.cancelled]="r.status==='RECHAZADA'">{{requestStatusLabel(r.status)}}</span></td>
+                  <td>
+                    @if(r.status==='PENDIENTE'){
+                      <div class="request-actions">
+                        <label>Contraseña temporal
+                          <input type="password" [name]="'requestPassword-' + r.id" [(ngModel)]="requestPasswords[r.id]" minlength="8" maxlength="64" autocomplete="new-password" placeholder="Mínimo 8 caracteres">
+                        </label>
+                        <button class="primary" type="button" [disabled]="busy || (requestPasswords[r.id]||'').length<8" (click)="approveRequest(r)">Aprobar y crear cuenta</button>
+                        <button class="secondary" type="button" [disabled]="busy" (click)="rejectRequest(r)">Rechazar solicitud</button>
+                      </div>
+                    } @else {
+                      @if(r.status==='APROBADA' && approvedPasswords[r.id]) {
+                        <div class="approved-password-share">
+                          <small>Contraseña temporal asignada (solo visible en esta sesión administrativa)</small>
+                          <code>{{approvedPasswords[r.id]}}</code>
+                          <button class="secondary" type="button" (click)="copyApprovedPassword(r.id)">Copiar contraseña</button>
+                        </div>
+                      } @else {
+                        <small>{{r.review_note || 'Solicitud revisada'}}</small>
+                      }
+                    }
+                  </td>
+                </tr>
+              } @empty {
+                <tr><td colspan="8">Todavía no se han recibido solicitudes de acceso.</td></tr>
+              }
+            </tbody>
+          </table>
+        </div>
+      }
+
       @if(tab==='Médicos') {
         <h2>Registrar profesional</h2>
         <form class="form-grid" (ngSubmit)="createDoctor()">
@@ -165,7 +217,7 @@ import {
 })
 export class Admin implements OnInit {
   api = inject(Api);
-  tabs = ['Agenda', 'Médicos', 'Especialidades', 'Horarios', 'Cobertura demo', 'Auditoría'];
+  tabs = ['Agenda', 'Solicitudes', 'Médicos', 'Especialidades', 'Horarios', 'Cobertura demo', 'Auditoría'];
   statuses = ['RESERVADA', 'CANCELADA', 'ATENDIDA', 'NO_ASISTIO'];
   tab = 'Agenda';
   error = '';
@@ -180,6 +232,9 @@ export class Admin implements OnInit {
   blocks: ScheduleBlock[] = [];
   patients: any[] = [];
   audit: any[] = [];
+  accessRequests: any[] = [];
+  requestPasswords: Record<number, string> = {};
+  approvedPasswords: Record<number, string> = {};
   appointments: Appointment[] = [];
   date = '';
   status = '';
@@ -232,6 +287,7 @@ export class Admin implements OnInit {
     this.error = '';
     this.success = '';
     if (tab === 'Agenda') this.loadAgenda();
+    if (tab === 'Solicitudes') this.loadAccessRequests();
     if (tab === 'Horarios') this.loadSchedules();
   }
 
@@ -245,6 +301,7 @@ export class Admin implements OnInit {
     this.read<Specialty[]>('/specialties', r => this.specialties = r);
     this.read<any[]>('/patients', r => this.patients = r);
     this.read<any[]>('/audit', r => this.audit = r);
+    this.loadAccessRequests();
     this.loadAgenda();
     this.loadSchedules();
   }
@@ -299,6 +356,64 @@ export class Admin implements OnInit {
     this.filterFacility = '';
     this.page = 0;
     this.loadAgenda();
+  }
+
+  loadAccessRequests() {
+    this.read<any[]>('/access-requests', rows => this.accessRequests = rows);
+  }
+
+  requestStatusLabel(status: string) {
+    if (status === 'PENDIENTE') return 'Pendiente';
+    if (status === 'APROBADA') return 'Aprobada';
+    if (status === 'RECHAZADA') return 'Rechazada';
+    return status;
+  }
+
+  approveRequest(request: any) {
+    const password = (this.requestPasswords[request.id] || '');
+    if (password.length < 8 || password.length > 64 || !password.trim()) {
+      this.error = 'La contraseña temporal debe tener entre 8 y 64 caracteres.';
+      return;
+    }
+    if (this.busy) return;
+    this.busy = true;
+    this.error = '';
+    this.success = '';
+    this.api.post('/admin/access-requests/' + request.id + '/approve', { password }).subscribe({
+      next: () => {
+        // Se conserva solo en memoria durante esta sesión administrativa para
+        // que el administrador pueda copiarla y entregarla por un canal seguro.
+        this.approvedPasswords[request.id] = password;
+        delete this.requestPasswords[request.id];
+        this.busy = false;
+        this.success = 'Solicitud aprobada. El solicitante podrá recuperar su contraseña una sola vez con la contraseña de solicitud.';
+        this.load();
+      },
+      error: e => {
+        this.busy = false;
+        this.error = message(e);
+      }
+    });
+  }
+
+  copyApprovedPassword(id: number) {
+    const password = this.approvedPasswords[id];
+    if (!password) return;
+    if (!navigator.clipboard?.writeText) {
+      this.error = 'El navegador no permite copiar automáticamente. Selecciona la contraseña y cópiala manualmente.';
+      return;
+    }
+    navigator.clipboard.writeText(password).then(() => {
+      this.success = 'Contraseña temporal copiada. Entrégala únicamente al solicitante por un canal seguro.';
+    }).catch(() => {
+      this.error = 'No se pudo copiar automáticamente. Selecciona la contraseña y cópiala manualmente.';
+    });
+  }
+
+  rejectRequest(request: any) {
+    // El endpoint de rechazo no necesita cuerpo JSON; así se evita un error
+    // de deserialización cuando el motivo está vacío.
+    this.write('post', '/access-requests/' + request.id + '/reject', null);
   }
 
   loadSchedules() {

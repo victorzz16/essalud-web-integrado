@@ -9,6 +9,7 @@ spring:
     time-zone: America/Lima
 app:
   jwt-secret: ${JWT_SECRET}
+  credentials-encryption-secret: ${CREDENTIALS_ENCRYPTION_SECRET:${JWT_SECRET}}
   demo: ${APP_DEMO:false}
   demo-password: ${DEMO_PASSWORD:}
   cancel-hours: ${CANCEL_HOURS:2}

@@ -8,7 +8,7 @@ import { Api, Profile, message } from './api';
   imports: [CommonModule, FormsModule],
   template: `
     <div class="page-heading">
-      <div><span class="eyebrow">TU CUENTA</span><h1>Mi perfil</h1><p class="muted">Actualiza tu fotografía y mantén tus datos de contacto al día.</p></div>
+      <div><span class="eyebrow">TU CUENTA</span><h1>Mi perfil</h1><p class="muted">Actualiza tu fotografía, tus datos de contacto y tu contraseña cuando lo necesites.</p></div>
       <span class="tag">Información personal</span>
     </div>
     @if (error) { <div class="alert error" role="alert">{{error}}</div> }
@@ -48,6 +48,23 @@ import { Api, Profile, message } from './api';
             <p class="hint">Este proyecto es una demostración académica. Los datos de cobertura y sede no consultan ni modifican los sistemas oficiales de EsSalud.</p>
             <div class="profile-actions"><button class="primary" type="submit" [disabled]="saving">{{saving?'Guardando…':'Guardar cambios'}}</button></div>
           </form>
+
+          <div class="divider-title"><h2>Seguridad de la cuenta</h2><span class="muted">Cambio opcional de contraseña</span></div>
+          @if(passwordError){<div class="alert error" role="alert">{{passwordError}}</div>}
+          @if(passwordSuccess){<div class="alert success" role="status">{{passwordSuccess}}</div>}
+          <form class="password-change-form" (ngSubmit)="changePassword()">
+            <label>Contraseña actual
+              <input type="password" name="currentPassword" [(ngModel)]="currentPassword" autocomplete="current-password" required>
+            </label>
+            <label>Nueva contraseña
+              <input type="password" name="newPassword" [(ngModel)]="newPassword" autocomplete="new-password" minlength="8" maxlength="64" required>
+              <small class="muted">Debe tener entre 8 y 64 caracteres.</small>
+            </label>
+            <label>Confirmar nueva contraseña
+              <input type="password" name="confirmPassword" [(ngModel)]="confirmPassword" autocomplete="new-password" minlength="8" maxlength="64" required>
+            </label>
+            <div class="profile-actions"><button class="primary" type="submit" [disabled]="passwordSaving">{{passwordSaving?'Actualizando…':'Cambiar contraseña'}}</button></div>
+          </form>
         </section>
       </div>
     }
@@ -64,6 +81,12 @@ export class ProfilePage implements OnInit {
   saving = false;
   error = '';
   success = '';
+  currentPassword = '';
+  newPassword = '';
+  confirmPassword = '';
+  passwordSaving = false;
+  passwordError = '';
+  passwordSuccess = '';
 
   ngOnInit() {
     this.api.get<Profile>('/me').subscribe({
@@ -129,6 +152,44 @@ export class ProfilePage implements OnInit {
   removePhoto() {
     this.photoData = null;
     this.photoPreview = '';
+  }
+
+  changePassword() {
+    if (this.passwordSaving) return;
+    this.passwordError = '';
+    this.passwordSuccess = '';
+    if (!this.currentPassword) {
+      this.passwordError = 'Ingresa tu contraseña actual.';
+      return;
+    }
+    if (this.newPassword.length < 8 || this.newPassword.length > 64 || !this.newPassword.trim()) {
+      this.passwordError = 'La nueva contraseña debe tener entre 8 y 64 caracteres.';
+      return;
+    }
+    if (this.newPassword !== this.confirmPassword) {
+      this.passwordError = 'La confirmación no coincide con la nueva contraseña.';
+      return;
+    }
+    this.passwordSaving = true;
+    this.api.patch<{ message: string; must_change_password: boolean }>('/me/password', {
+      currentPassword: this.currentPassword,
+      newPassword: this.newPassword
+    }).subscribe({
+      next: result => {
+        if (this.profile) this.profile = { ...this.profile, must_change_password: false };
+        const session = this.api.session();
+        if (session) this.api.session.set({ ...session, must_change_password: false });
+        this.currentPassword = '';
+        this.newPassword = '';
+        this.confirmPassword = '';
+        this.passwordSuccess = result.message || 'Tu contraseña se actualizó correctamente.';
+        this.passwordSaving = false;
+      },
+      error: e => {
+        this.passwordError = message(e);
+        this.passwordSaving = false;
+      }
+    });
   }
 
   save() {

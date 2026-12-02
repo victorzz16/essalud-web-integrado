@@ -93,3 +93,42 @@ Si V4 detecta correos o especialidades duplicados que ya existían en la base, d
 ## Corrección de arranque de Flyway V4 — 19/11/2026
 
 Se corrigió el archivo `V4__validaciones_unicas.sql`: se retiró un carácter `\\` accidental al inicio que impedía que PostgreSQL interpretara la migración. La misma corrección se incorporó al recurso SQL dentro de `backend/citas.jar`. La migración V4 conserva su lógica de detección de duplicados y creación de índices únicos. Si el intento anterior terminó con `Changes successfully rolled back` y la versión del esquema continúa en 3, basta con sustituir esta entrega y volver a iniciar el backend; no se debe borrar ni recrear la base de datos.
+
+
+## Solicitudes de acceso con aprobación del administrador — 01/12/2026
+
+Se reemplazó el registro directo de pacientes por un flujo de solicitudes de acceso:
+
+- En `/login`, el asegurado puede seleccionar **Solicitar mis credenciales** y enviar nombre, DNI y correo, sin crear contraseña.
+- El profesional de salud puede seleccionar **Solicitar acceso profesional** y enviar nombre, DNI, correo, especialidad y sede.
+- La ruta antigua `/registro` redirige al formulario de solicitud de credenciales. El endpoint público heredado `/api/auth/register` queda deshabilitado y responde 403.
+- Las solicitudes se guardan como `PENDIENTE`; se rechazan duplicados de DNI o correo frente a cuentas existentes y solicitudes pendientes.
+- Se añadió Administración → **Solicitudes**, donde el administrador consulta las solicitudes, asigna una contraseña temporal, aprueba o rechaza.
+- La aprobación crea el usuario con rol PACIENTE o MEDICO; para médicos también crea la relación de especialidad y sede.
+- Las contraseñas temporales se cifran con BCrypt y se marca la cuenta para cambio obligatorio en el primer inicio de sesión.
+- Mi perfil incorpora cambio de contraseña, con verificación de la contraseña actual.
+- Flyway V5 (`V5__solicitudes_acceso.sql`) añade `access_requests` y `users.must_change_password`. Mantener la base Neon existente; no recrearla.
+
+### Actualización en Render y Vercel
+
+El Dockerfile de `backend` se cambió a compilación multi-etapa Maven/JRE para compilar el código fuente y empaquetar las nuevas migraciones. En Render conservar Root Directory `backend` y Dockerfile Path `./Dockerfile`. El siguiente despliegue debe compilar desde la fuente y ejecutar Flyway V5 al iniciar. Al enviar los cambios a `main`, Render debe reconstruir la imagen Docker desde `backend/Dockerfile`; Vercel debe reconstruir el frontend desde `frontend`. Mantener las variables de entorno existentes (DB_URL, DB_USER, DB_PASSWORD, JWT_SECRET, APP_DEMO y DEMO_PASSWORD); no recrear el proyecto ni la base Neon.
+
+En Vercel, mantener Root Directory `frontend` y el archivo `frontend/vercel.json` que redirige `/api/*` a `https://mi-salud-api.onrender.com/api/*`.
+
+### Recorrido de aceptación
+
+1. Abrir `/login`: ya no debe aparecer el enlace de registro directo.
+2. Enviar una solicitud de asegurado con datos ficticios y comprobar que aparezca como PENDIENTE en Administración → Solicitudes.
+3. Aprobarla con una contraseña temporal de prueba.
+4. Iniciar sesión con el correo y contraseña temporal; la aplicación debe dirigir a Mi perfil.
+5. Cambiar la contraseña desde Seguridad de la cuenta y comprobar que se habilite el resto del portal.
+6. Repetir el flujo con solicitud profesional, especialidad y sede; al aprobar debe aparecer el profesional en Administración → Médicos.
+
+**Alcance:** la revisión de solicitudes es manual y académica. No existe consulta ni verificación automática de aseguramiento en EsSalud. Usar únicamente datos ficticios en las pruebas.
+
+
+## Actualización V7 — entrega segura de credenciales
+
+La V7 corrige el envío de acciones administrativas y añade una contraseña privada de solicitud. Al aprobar una solicitud, el administrador asigna la contraseña temporal; esta se guarda con BCrypt y cifrada con AES-GCM. El solicitante consulta el estado con DNI/correo y, si fue aprobada, introduce su contraseña privada para recibir la contraseña temporal una sola vez. El primer ingreso no obliga a cambiarla; el cambio desde Perfil es voluntario.
+
+La migración V7 se ejecuta automáticamente. Conserva la base de pruebas y no la recrees. Para pruebas locales, conserva `backend/.local-jwt-secret` entre reinicios; para Render, mantén estable `JWT_SECRET` o define `CREDENTIALS_ENCRYPTION_SECRET` de al menos 32 caracteres. No cambies la clave mientras existan contraseñas cifradas pendientes de entrega.

@@ -8,7 +8,7 @@ public class BookingService {
  BookingService(JdbcTemplate db,@Value("${app.cancel-hours}")long hours){this.db=db;cancelHours=hours;}
  static void require(boolean ok,int code,String message){if(!ok)throw new ResponseStatusException(HttpStatus.valueOf(code),message);}
  Map<String,Object> one(String sql,Object...args){var rows=db.queryForList(sql,args);require(!rows.isEmpty(),404,"Registro no encontrado");return rows.getFirst();}
- Map<String,Object> user(long id){var u=one("SELECT u.id,u.name,u.dni,u.email,u.role,u.facility AS facility_code,COALESCE(f.name,u.facility) AS facility,u.coverage,u.coverage_until,u.active,u.photo_data FROM users u LEFT JOIN facilities f ON f.code=u.facility WHERE u.id=?",id);require(Boolean.TRUE.equals(u.get("active")),403,"Cuenta inactiva");return u;}
+ Map<String,Object> user(long id){var u=one("SELECT u.id,u.name,u.dni,u.email,u.role,u.facility AS facility_code,COALESCE(f.name,u.facility) AS facility,u.coverage,u.coverage_until,u.active,u.photo_data,u.must_change_password FROM users u LEFT JOIN facilities f ON f.code=u.facility WHERE u.id=?",id);require(Boolean.TRUE.equals(u.get("active")),403,"Cuenta inactiva");return u;}
  Instant instant(Object o){return ((java.sql.Timestamp)o).toInstant();}
  @Transactional public Map<String,Object> reserve(long patient,long slot){
  var p=one("SELECT * FROM users WHERE id=? FOR UPDATE",patient);require(p.get("role").equals("PACIENTE")&&Boolean.TRUE.equals(p.get("active")),403,"Solo pacientes activos pueden reservar");

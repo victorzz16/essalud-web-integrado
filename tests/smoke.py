@@ -1,56 +1,146 @@
 """Pruebas contra un servidor demo y base de pruebas. No usar una base real.
 DEMO_PASSWORD=... python tests/smoke.py
-Solo biblioteca estándar; agrega registros ficticios y conserva la auditoría.
+Solo biblioteca estándar; agrega solicitudes y registros ficticios y conserva la auditoría.
 """
 import os,json,urllib.request,urllib.error,uuid,concurrent.futures,datetime
+
 BASE=os.environ.get('API_URL','http://localhost:8080/api')
 PASSWORD=os.environ['DEMO_PASSWORD']
+
 def call(method,path,data=None,token=None):
- headers={'Content-Type':'application/json'}
- if token:headers['Authorization']='Bearer '+token
- req=urllib.request.Request(BASE+path,data=None if data is None else json.dumps(data).encode(),headers=headers,method=method)
- try:
-  with urllib.request.urlopen(req) as r:return r.status,json.load(r)
- except urllib.error.HTTPError as e:
-  raw=e.read()
-  return e.code,json.loads(raw) if raw else {}
+    headers={'Content-Type':'application/json'}
+    if token:
+        headers['Authorization']='Bearer '+token
+    req=urllib.request.Request(BASE+path,data=None if data is None else json.dumps(data).encode(),headers=headers,method=method)
+    try:
+        with urllib.request.urlopen(req) as r:
+            raw=r.read()
+            return r.status, json.loads(raw) if raw else {}
+    except urllib.error.HTTPError as e:
+        raw=e.read()
+        try:
+            return e.code, json.loads(raw) if raw else {}
+        except Exception:
+            return e.code, {'raw':raw.decode(errors='replace')}
+
 def check(name,got,want):
- assert got==want,(name,got,want)
- print('PASS',name)
-def login(email):
- c,r=call('POST','/auth/login',{'email':email,'password':PASSWORD});check('login '+email,c,200);return r['token']
-admin=login('admin@demo.pe');medic=login('medico@demo.pe')
-demo_patient=login('paciente@demo.pe')
+    assert got==want,(name,got,want)
+    print('PASS',name)
+
+def login(email,password=PASSWORD):
+    code,response=call('POST','/auth/login',{'email':email,'password':password})
+    check('login '+email,code,200)
+    return response
+
+def pending_request(email,admin_token):
+    rows=call('GET','/admin/access-requests',token=admin_token)[1]
+    return next(r for r in rows if r['email'].lower()==email.lower() and r['status']=='PENDIENTE')
+
+def request_patient(name,email,dni,admin_token):
+    payload={'type':'PACIENTE','name':name,'dni':dni,'email':email,'facilityCode':'LIMA-REBA','requestPassword':'ClavePrivada-'+uuid.uuid4().hex[:12]+'!'}
+    code,response=call('POST','/auth/requests',payload)
+    check('solicitud de asegurado',code,201)
+    row=pending_request(email,admin_token)
+    return row['id'],payload
+
+def approve_and_login_patient(name,email,dni,admin_token):
+    request_id,payload=request_patient(name,email,dni,admin_token)
+    temporary='Temporal-'+uuid.uuid4().hex[:10]
+    code,_=call('POST',f'/admin/access-requests/{request_id}/approve',{'password':temporary},admin_token)
+    check('administrador aprueba solicitud de asegurado',code,200)
+    status_code,status=call('POST','/auth/requests/status',{'dni':dni,'email':email})
+    check('solicitud aprobada habilita entrega de credenciales',status.get('credentialsAvailable'),True)
+    wrong_code,_=call('POST','/auth/requests/retrieve-credentials',{
+        'dni':dni,'email':email,'requestPassword':'Clave-Incorrecta-2026'
+    })
+    check('rechaza contraseña de solicitud incorrecta',wrong_code,400)
+    code,credential=call('POST','/auth/requests/retrieve-credentials',{
+        'dni':dni,'email':email,'requestPassword':payload['requestPassword']
+    })
+    check('solicitante verifica clave privada y recibe contraseña',code,200)
+    repeated_code,_=call('POST','/auth/requests/retrieve-credentials',{
+        'dni':dni,'email':email,'requestPassword':payload['requestPassword']
+    })
+    check('la contraseña temporal solo se entrega una vez',repeated_code,409)
+    released_status=call('POST','/auth/requests/status',{'dni':dni,'email':email})[1]
+    check('estado informa credenciales ya entregadas',released_status.get('credentialsReleased'),True)
+    final=login(email,credential['password'])
+    check('cuenta aprobada ingresa sin cambio obligatorio',final.get('must_change_password'),False)
+    token=final['token']
+    return token,call('GET','/me',token=token)[1]['id']
+
+admin=login('admin@demo.pe')['token']
+medic=login('medico@demo.pe')['token']
+demo_patient=login('paciente@demo.pe')['token']
 demo_profile=call('GET','/me',token=demo_patient)[1]
-check('login con correo en mayúsculas',call('POST','/auth/login',{'email':'PACIENTE@DEMO.PE','password':PASSWORD})[0],200)
+
+check('opciones de solicitud públicas',call('GET','/auth/options')[0],200)
 check('sin token',call('GET','/me')[0],401)
 
-# Validaciones de identidad: DNI único y correo único sin distinguir mayúsculas.
+# El registro directo queda bloqueado; el acceso se solicita y lo aprueba el administrador.
+legacy={'name':'Registro Directo','dni':'91234567','email':'directo-'+uuid.uuid4().hex[:8]+'@test.pe','password':PASSWORD}
+code,payload=call('POST','/auth/register',legacy)
+check('registro directo deshabilitado',code,403)
+check('mensaje explica solicitud de credenciales','solicita tus credenciales' in payload.get('message','').lower(),True)
+
+# Validaciones de identidad en las solicitudes.
 suffix_validation=uuid.uuid4().hex[:10]
-dup_dni={'name':'Paciente Duplicado','dni':demo_profile['dni'],'email':suffix_validation+'-dni@test.pe','password':PASSWORD}
-status,payload=call('POST','/auth/register',dup_dni)
-check('rechaza DNI repetido',status,409)
-check('mensaje específico DNI', 'DNI' in payload.get('message',''),True)
+dup_dni={'type':'PACIENTE','name':'Paciente Duplicado','dni':demo_profile['dni'],'email':suffix_validation+'-dni@test.pe','facilityCode':'LIMA-REBA','requestPassword':'ClavePrivada-Dup-2026'}
+check('rechaza DNI ya registrado',call('POST','/auth/requests',dup_dni)[0],409)
+dup_email={'type':'PACIENTE','name':'Paciente Duplicado','dni':str(uuid.uuid4().int%90000000+10000000),'email':'PACIENTE@DEMO.PE','facilityCode':'LIMA-REBA','requestPassword':'ClavePrivada-Dup-2026'}
+check('rechaza correo ya registrado ignorando mayúsculas',call('POST','/auth/requests',dup_email)[0],409)
+invalid_dni={'type':'PACIENTE','name':'Paciente Prueba','dni':'1234567','email':suffix_validation+'-invalid-dni@test.pe','facilityCode':'LIMA-REBA','requestPassword':'ClavePrivada-Inv-2026'}
+check('rechaza DNI con menos de ocho dígitos',call('POST','/auth/requests',invalid_dni)[0],400)
+invalid_email={'type':'PACIENTE','name':'Paciente Prueba','dni':str(uuid.uuid4().int%90000000+10000000),'email':'correo-no-valido','facilityCode':'LIMA-REBA','requestPassword':'ClavePrivada-Inv-2026'}
+check('rechaza correo con formato inválido',call('POST','/auth/requests',invalid_email)[0],400)
+invalid_name={'type':'PACIENTE','name':'123456','dni':str(uuid.uuid4().int%90000000+10000000),'email':suffix_validation+'-invalid-name@test.pe','facilityCode':'LIMA-REBA','requestPassword':'ClavePrivada-Inv-2026'}
+check('rechaza nombre con números',call('POST','/auth/requests',invalid_name)[0],400)
 
-dup_email={'name':'Paciente Duplicado','dni':str(uuid.uuid4().int%90000000+10000000),'email':'PACIENTE@DEMO.PE','password':PASSWORD}
-status,payload=call('POST','/auth/register',dup_email)
-check('rechaza correo repetido ignorando mayúsculas',status,409)
-check('mensaje específico correo', 'correo' in payload.get('message','').lower(),True)
+# Solicitud pendiente duplicada y revisión administrativa.
+pending_email=suffix_validation+'-pending@test.pe'
+pending_dni=str(uuid.uuid4().int%90000000+10000000)
+request_id,_=request_patient('Paciente Pendiente',pending_email,pending_dni,admin)
+check('rechaza segunda solicitud pendiente duplicada',
+      call('POST','/auth/requests',{'type':'PACIENTE','name':'Paciente Pendiente','dni':pending_dni,'email':pending_email,'facilityCode':'LIMA-REBA','requestPassword':'ClavePrivada-Pending-2026'})[0],409)
+check('solicitud aparece en panel administrativo',
+      any(r['id']==request_id for r in call('GET','/admin/access-requests',token=admin)[1]),True)
+check('solicitud pendiente no crea cuenta',
+      call('POST','/auth/login',{'email':pending_email,'password':PASSWORD})[0],401)
+check('administrador puede rechazar solicitud',
+      call('POST',f'/admin/access-requests/{request_id}/reject',None,admin)[0],200)
+check('solicitudes restringidas al administrador',
+      call('GET','/admin/access-requests',token=demo_patient)[0],403)
 
-invalid_dni={'name':'Paciente Prueba','dni':'1234567','email':suffix_validation+'-invalid-dni@test.pe','password':PASSWORD}
-check('rechaza DNI con menos de ocho dígitos',call('POST','/auth/register',invalid_dni)[0],400)
-invalid_email={'name':'Paciente Prueba','dni':str(uuid.uuid4().int%90000000+10000000),'email':'correo-no-valido','password':PASSWORD}
-check('rechaza correo con formato inválido',call('POST','/auth/register',invalid_email)[0],400)
-invalid_name={'name':'123456','dni':str(uuid.uuid4().int%90000000+10000000),'email':suffix_validation+'-invalid-name@test.pe','password':PASSWORD}
-check('rechaza nombre con números',call('POST','/auth/register',invalid_name)[0],400)
-weak_password={'name':'Paciente Prueba','dni':str(uuid.uuid4().int%90000000+10000000),'email':suffix_validation+'-weak@test.pe','password':'1234567'}
-check('rechaza contraseña menor a ocho caracteres',call('POST','/auth/register',weak_password)[0],400)
-
-# La misma regla de DNI/correo se aplica al alta de profesionales.
+# Aprobación de solicitud profesional: debe crear usuario MEDICO y ficha profesional.
 specialties_for_validation=call('GET','/admin/specialties',token=admin)[1]
 facilities_for_validation=call('GET','/facilities',token=admin)[1]
 specialty_id=specialties_for_validation[0]['id']
 facility_code=facilities_for_validation[0]['code']
+doctor_email=suffix_validation+'-doctor@test.pe'
+doctor_dni=str(uuid.uuid4().int%90000000+10000000)
+doctor_request={
+    'type':'MEDICO','name':'Profesional Solicitud','dni':doctor_dni,'email':doctor_email,
+    'specialtyId':specialty_id,'facilityCode':facility_code,'requestPassword':'ClavePrivada-Medico-2026'
+}
+doctor_req_status,_=call('POST','/auth/requests',doctor_request)
+check('solicitud profesional con especialidad y sede',doctor_req_status,201)
+doctor_req_id=pending_request(doctor_email,admin)['id']
+doctor_temp='Temporal-'+uuid.uuid4().hex[:10]
+check('administrador aprueba profesional',
+      call('POST',f'/admin/access-requests/{doctor_req_id}/approve',{'password':doctor_temp},admin)[0],200)
+doctor_status=call('POST','/auth/requests/status',{'dni':doctor_dni,'email':doctor_email})[1]
+check('profesional puede recuperar credenciales',doctor_status.get('credentialsAvailable'),True)
+doctor_credentials=call('POST','/auth/requests/retrieve-credentials',{
+    'dni':doctor_dni,'email':doctor_email,'requestPassword':doctor_request['requestPassword']
+})[1]
+doctor_login=login(doctor_email,doctor_credentials['password'])
+check('cuenta profesional tiene rol MEDICO',doctor_login.get('role'),'MEDICO')
+check('cuenta profesional ingresa sin cambio obligatorio',doctor_login.get('must_change_password'),False)
+professional_rows=call('GET','/admin/doctors',token=admin)[1]
+check('profesional aprobado aparece en catálogo administrativo',
+      any(d['email']==doctor_email for d in professional_rows),True)
+
+# La misma regla de DNI/correo se aplica al alta manual de profesionales.
 doctor_dup_dni={'name':'Profesional Prueba','dni':demo_profile['dni'],'email':suffix_validation+'-doctor-dni@test.pe','password':PASSWORD,'specialtyId':specialty_id,'facilityCode':facility_code}
 check('rechaza DNI repetido al crear médico',call('POST','/admin/doctors',doctor_dup_dni,admin)[0],409)
 doctor_dup_email={'name':'Profesional Prueba','dni':str(uuid.uuid4().int%90000000+10000000),'email':'PACIENTE@DEMO.PE','password':PASSWORD,'specialtyId':specialty_id,'facilityCode':facility_code}
@@ -73,12 +163,18 @@ check('rechaza fecha de filtro inválida',call('GET','/admin/appointments?date=2
 check('rechaza estado de filtro inválido',call('GET','/admin/appointments?status=DESCONOCIDO',token=admin)[0],400)
 check('credenciales incorrectas',call('POST','/auth/login',{'email':'paciente@demo.pe','password':'incorrecta'})[0],401)
 check('token adulterado',call('GET','/me',token=admin+'x')[0],401)
-tokens=[];ids=[]
+
+# Crear dos pacientes a través del flujo de solicitud y aprobación para prueba concurrente.
+tokens=[]
+ids=[]
 for i in range(2):
- suffix=uuid.uuid4().hex[:10];body={'name':'Prueba '+suffix,'dni':str(uuid.uuid4().int%90000000+10000000),'email':suffix+'@test.pe','password':PASSWORD}
- check('registro',call('POST','/auth/register',body)[0],201)
- check('duplicado',call('POST','/auth/register',body)[0],409)
- t=login(body['email']);tokens.append(t);ids.append(call('GET','/me',token=t)[1]['id'])
+    suffix=uuid.uuid4().hex[:10]
+    dni=str(uuid.uuid4().int%90000000+10000000)
+    email=suffix+'@test.pe'
+    token,user_id=approve_and_login_patient('Prueba '+suffix,email,dni,admin)
+    tokens.append(token)
+    ids.append(user_id)
+
 check('paciente no administra',call('GET','/admin/patients',token=tokens[0])[0],403)
 check('medico no reserva',call('POST','/appointments',{'slotId':1},medic)[0],403)
 doctors=call('GET','/doctors',token=tokens[0])[1]

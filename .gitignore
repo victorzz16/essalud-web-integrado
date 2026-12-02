@@ -6,3 +6,6 @@ backend/target/
 *.log
 .idea/
 .vscode/
+
+# Clave local de desarrollo; nunca subir a GitHub
+backend/.local-jwt-secret

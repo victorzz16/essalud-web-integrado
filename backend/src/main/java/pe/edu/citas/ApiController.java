@@ -7,6 +7,7 @@ import org.springframework.web.bind.annotation.*;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.security.oauth2.jwt.Jwt;
 import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.http.HttpStatus;
 
 @RestController
@@ -14,10 +15,12 @@ import org.springframework.http.HttpStatus;
 public class ApiController {
     final JdbcTemplate db;
     final BookingService service;
+    final PasswordEncoder passwords;
 
-    ApiController(JdbcTemplate db, BookingService service) {
+    ApiController(JdbcTemplate db, BookingService service, PasswordEncoder passwords) {
         this.db = db;
         this.service = service;
+        this.passwords = passwords;
     }
 
     long id(Jwt jwt) { return Long.parseLong(jwt.getSubject()); }
@@ -56,6 +59,32 @@ public class ApiController {
         db.update("UPDATE users SET name=?, email=?, photo_data=? WHERE id=?",
             name, email, photo, userId);
         return service.user(userId);
+    }
+
+    record PasswordChange(
+        @NotBlank(message = "Ingresa tu contraseña actual.")
+        String currentPassword,
+        @NotBlank(message = "Ingresa una nueva contraseña.")
+        @Size(min = 8, max = 64, message = "La nueva contraseña debe tener entre 8 y 64 caracteres.")
+        String newPassword
+    ) {}
+
+    @PatchMapping("/me/password")
+    public Object changePassword(@AuthenticationPrincipal Jwt jwt,
+                                 @Valid @RequestBody PasswordChange request) {
+        long userId = id(jwt);
+        var user = service.one("SELECT password FROM users WHERE id=? AND active=TRUE", userId);
+        BookingService.require(
+            passwords.matches(request.currentPassword(), user.get("password").toString()),
+            400,
+            "La contraseña actual no es correcta."
+        );
+        UserValidation.validatePassword(request.newPassword());
+        BookingService.require(!passwords.matches(request.newPassword(), user.get("password").toString()),
+            400, "La nueva contraseña debe ser diferente de la contraseña actual.");
+        db.update("UPDATE users SET password=?, must_change_password=FALSE WHERE id=?",
+            passwords.encode(request.newPassword()), userId);
+        return Map.of("message", "Tu contraseña se actualizó correctamente.", "must_change_password", false);
     }
 
     @GetMapping("/facilities")

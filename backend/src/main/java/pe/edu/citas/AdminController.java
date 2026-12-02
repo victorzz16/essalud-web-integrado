@@ -18,6 +18,8 @@ import jakarta.validation.constraints.Size;
 
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.security.crypto.password.PasswordEncoder;
+import org.springframework.security.core.annotation.AuthenticationPrincipal;
+import org.springframework.security.oauth2.jwt.Jwt;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.http.HttpStatus;
 import org.springframework.web.server.ResponseStatusException;
@@ -29,11 +31,113 @@ public class AdminController {
     final JdbcTemplate db;
     final BookingService service;
     final PasswordEncoder passwords;
+    final CredentialCrypto credentialCrypto;
 
-    AdminController(JdbcTemplate db, BookingService service, PasswordEncoder passwords) {
+    AdminController(JdbcTemplate db, BookingService service, PasswordEncoder passwords,
+                    CredentialCrypto credentialCrypto) {
         this.db = db;
         this.service = service;
         this.passwords = passwords;
+        this.credentialCrypto = credentialCrypto;
+    }
+
+    @GetMapping("/access-requests")
+    public Object accessRequests() {
+        return db.queryForList("""
+            SELECT r.id, r.request_type, r.name, r.dni, r.email, r.status,
+                   r.created_at, r.reviewed_at, r.review_note,
+                   r.specialty_id, sp.name AS specialty,
+                   r.facility_code, f.name AS facility
+            FROM access_requests r
+            LEFT JOIN specialties sp ON sp.id=r.specialty_id
+            LEFT JOIN facilities f ON f.code=r.facility_code
+            ORDER BY CASE WHEN r.status='PENDIENTE' THEN 0 ELSE 1 END,
+                     r.created_at DESC
+            LIMIT 500
+            """);
+    }
+
+    @PostMapping("/access-requests/{id}/approve")
+    @Transactional
+    public Object approveAccessRequest(@PathVariable long id,
+                                       @RequestBody(required = false) Map<String, String> request,
+                                       @AuthenticationPrincipal Jwt jwt) {
+        var access = service.one("SELECT * FROM access_requests WHERE id=? FOR UPDATE", id);
+        String initialPassword = request == null ? null : request.get("password");
+        UserValidation.validatePassword(initialPassword);
+        BookingService.require("PENDIENTE".equals(access.get("status")), 409,
+            "Esta solicitud ya fue revisada.");
+
+        String dni = access.get("dni").toString();
+        String email = UserValidation.normalizeEmail(access.get("email").toString());
+        String name = UserValidation.cleanName(access.get("name").toString());
+        String type = access.get("request_type").toString();
+        UserValidation.validateName(name);
+        UserValidation.ensureUniqueIdentity(db, dni, email);
+
+        String facilityCode = access.get("facility_code").toString();
+        Long specialtyId = null;
+
+        BookingService.require(db.queryForObject(
+            "SELECT count(*) FROM facilities WHERE code=? AND active=TRUE",
+            Long.class, facilityCode) == 1,
+            409, "La sede solicitada ya no está disponible. Actualiza la solicitud.");
+
+        if ("MEDICO".equals(type)) {
+            specialtyId = ((Number) access.get("specialty_id")).longValue();
+            BookingService.require(db.queryForObject(
+                "SELECT count(*) FROM specialties WHERE id=? AND active=TRUE",
+                Long.class, specialtyId) == 1,
+                409, "La especialidad solicitada ya no está disponible. Actualiza la solicitud.");
+        }
+
+        // La contraseña temporal es opcional de cambiar desde Perfil.
+        Long userId = db.queryForObject("""
+            INSERT INTO users(name,dni,email,password,role,facility,must_change_password)
+            VALUES(?,?,?,?,?,?,FALSE)
+            RETURNING id
+            """, Long.class, name, dni, email, passwords.encode(initialPassword), type, facilityCode);
+
+        if ("MEDICO".equals(type)) {
+            db.update("INSERT INTO doctors(user_id,specialty_id,active) VALUES(?,?,TRUE)",
+                userId, specialtyId);
+        }
+
+        long reviewerId = Long.parseLong(jwt.getSubject());
+        String encryptedPassword = access.get("request_password_hash") == null
+            ? null
+            : credentialCrypto.encrypt(initialPassword);
+        db.update("""
+            UPDATE access_requests
+            SET status='APROBADA', reviewed_at=now(), reviewed_by=?,
+                assigned_user_id=?, assigned_password_ciphertext=?,
+                review_note='Cuenta creada; contraseña temporal protegida. El solicitante puede recuperarla una sola vez con su contraseña de solicitud.'
+            WHERE id=?
+            """, reviewerId, userId, encryptedPassword, id);
+
+        return Map.of(
+            "message", "Solicitud aprobada. La cuenta fue creada. El solicitante podrá recibir la contraseña temporal una sola vez al verificar su contraseña de solicitud.",
+            "requestId", id,
+            "userId", userId,
+            "role", type
+        );
+    }
+
+    @PostMapping("/access-requests/{id}/reject")
+    @Transactional
+    public Object rejectAccessRequest(@PathVariable long id,
+                                      @AuthenticationPrincipal Jwt jwt) {
+        var access = service.one("SELECT * FROM access_requests WHERE id=? FOR UPDATE", id);
+        BookingService.require("PENDIENTE".equals(access.get("status")), 409,
+            "Esta solicitud ya fue revisada.");
+        long reviewerId = Long.parseLong(jwt.getSubject());
+        db.update("""
+            UPDATE access_requests
+            SET status='RECHAZADA', reviewed_at=now(), reviewed_by=?,
+                review_note='Solicitud rechazada por el administrador.'
+            WHERE id=?
+            """, reviewerId, id);
+        return Map.of("message", "La solicitud fue rechazada.", "requestId", id);
     }
 
     @GetMapping("/summary")

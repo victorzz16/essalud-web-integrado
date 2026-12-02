@@ -8,6 +8,7 @@ export interface Session {
   name: string;
   role: string;
   photo_data?: string | null;
+  must_change_password?: boolean;
 }
 export interface Profile {
   id: number;
@@ -20,6 +21,7 @@ export interface Profile {
   coverage: string;
   coverage_until: string;
   photo_data?: string | null;
+  must_change_password?: boolean;
 }
 export interface Doctor {
   id: number;
@@ -85,11 +87,14 @@ export const authInterceptor: HttpInterceptorFn = (req, next) => {
 };
 
 export function message(error: any): string {
-  return error.error?.message || (error.status === 0
-    ? 'No se pudo conectar con el servidor. Verifica que el backend esté encendido.'
-    : error.status === 403
-      ? 'No tienes permiso para esta operación.'
-      : error.status === 409
-        ? 'No se pudo guardar porque existe un conflicto con los datos registrados.'
-        : 'No se pudo completar la operación. Consulta tus citas antes de repetir una reserva.');
+  if (error.error?.message) return error.error.message;
+  if (error.error?.detail) return error.error.detail;
+  if (error.status === 0) return 'No se pudo conectar con el servidor. Verifica que el backend esté encendido.';
+  if (error.status === 400) return 'Hay datos incompletos o inválidos. Revisa los campos e inténtalo nuevamente.';
+  if (error.status === 401) return 'No se pudo validar tu sesión o tus credenciales. Verifica el correo y la contraseña.';
+  if (error.status === 403) return 'No tienes permiso para esta operación.';
+  if (error.status === 404) return 'No encontramos el recurso solicitado.';
+  if (error.status === 409) return 'Ya existe una solicitud o registro con esos datos. Verifica el DNI y el correo.';
+  if (error.status >= 500) return 'El servidor tuvo un problema al procesar la solicitud. Inténtalo más tarde.';
+  return 'No se pudo completar la operación. Verifica los datos e inténtalo nuevamente.';
 }

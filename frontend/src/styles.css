@@ -110,3 +110,145 @@
     padding:16px;
   }
 }
+
+
+/* Solicitudes de acceso y revisión administrativa */
+.access-request-links{display:grid;gap:14px;margin-top:26px}
+.access-request-links>div{padding:16px 17px;border:1px solid #dce7f0;border-radius:12px;background:#f8fbfe}
+.access-request-links strong{display:block;color:#10243b;font-size:14px}
+.access-request-links p{margin:6px 0 9px;color:#71859b;font-size:12px;line-height:1.55}
+.access-request-links a,.back-login{font-size:13px;font-weight:700;text-decoration:none;color:#078dbf}
+.back-login{display:inline-block;margin:0 0 20px}
+.auth-refresh select{width:100%;padding:11px 13px;border:1px solid #dce5ee;border-radius:10px;background:#fff;color:#10243b;font:inherit;font-size:14px}
+.auth-refresh select:focus{outline:2px solid #09a6dd;outline-offset:2px}
+.request-review-note{display:flex;flex-direction:column;gap:6px;padding:15px 17px;margin:18px 0;background:#f0f8fd;border:1px solid #d8edf8;border-radius:11px;color:#526f88;font-size:12px;line-height:1.6}
+.request-review-note strong{color:#123b5a;font-size:13px}
+.request-email{display:block;color:#71859b;font-size:11px;margin-top:4px;overflow-wrap:anywhere}
+.request-actions{min-width:185px;display:flex;flex-direction:column;gap:7px}
+.request-actions label{font-size:10px;color:#6d8095}
+.request-actions input{width:100%;min-width:140px;margin-top:5px;padding:8px 9px;border:1px solid #dce5ee;border-radius:7px;font:inherit;font-size:11px}
+.request-actions button{font-size:10px;padding:9px 10px;white-space:normal}
+.password-change-form{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:15px;margin-top:16px}
+.password-change-form label{display:flex;flex-direction:column;gap:7px;font-size:12px;color:var(--navy)}
+.password-change-form input{padding:10px 12px;border:1px solid #dce5ee;border-radius:9px;font:inherit;font-size:13px}
+.password-change-form .profile-actions{grid-column:1/-1}
+.password-first-login{margin-top:22px}
+.password-required-note{margin:12px 0;padding:12px;background:#f0f8fd;color:#55748e;font-size:11px;line-height:1.5}
+.password-required-note strong{color:#143b59}
+@media(max-width:760px){.password-change-form{grid-template-columns:1fr}.password-change-form .profile-actions{grid-column:auto}.access-request-links>div{padding:14px}.request-actions{min-width:150px}}
+
+
+/* Navegación pública, información y asistente de orientación Mi Salud */
+.public-header{
+  min-height:76px;background:#fff;border-bottom:1px solid #e6edf4;
+  display:flex;align-items:center;justify-content:space-between;gap:20px;
+  padding:12px clamp(18px,5vw,68px);position:relative;z-index:5;
+}
+.public-header nav{display:flex;align-items:center;gap:8px;margin:0}
+.public-header nav a{display:inline-flex;align-items:center;gap:7px;margin:0;padding:10px 13px;border-radius:9px;color:#526b83;font-size:12px;font-weight:700}
+.public-header nav a:hover{background:#f0f8fc;color:#078dbf}
+.public-header nav .public-login-link{background:#079fd0;color:#fff;padding:11px 17px}
+.public-header nav .public-login-link:hover{background:#0788b6;color:#fff}
+.workspace-header-actions{display:flex;gap:16px;align-items:center;margin-left:auto;margin-right:24px}
+.workspace-header-actions a{color:#617991;font-size:12px;font-weight:700}
+.access-request-links .review-request-link{background:#f2fbff;border-color:#cbeaf5}
+.request-status-card{display:flex;gap:14px;align-items:flex-start;padding:17px;margin:22px 0;border:1px solid #dbe7ef;border-radius:13px;background:#f7fafc;color:#435d74}
+.request-status-card strong{display:block;color:#18344d;font-size:15px;margin:1px 0 6px}
+.request-status-card p{font-size:12px;line-height:1.6;margin:0 0 8px}
+.request-status-card small{display:block;font-size:11px;line-height:1.55;color:#6d8195}
+.request-status-icon{width:34px;height:34px;flex:0 0 34px;border-radius:50%;display:grid;place-items:center;font-weight:800;background:#e9eff5;color:#60758a}
+.status-approved{background:#effaf5;border-color:#bfe9d4}
+.status-approved .request-status-icon{background:#d8f4e5;color:#16835e}
+.status-rejected{background:#fff5f5;border-color:#f2d2d2}
+.status-rejected .request-status-icon{background:#fbe2e2;color:#b33c48}
+.status-pending{background:#fffaf0;border-color:#f0e0bd}
+.status-pending .request-status-icon{background:#fff0cf;color:#9b6b15}
+.public-info-page{max-width:1080px;min-height:calc(100vh - 180px);margin:0 auto;padding:55px 28px 70px}
+.public-info-heading{max-width:700px;margin:0 auto 32px;text-align:center}
+.public-info-heading h1{font-size:38px;color:#12324c;margin:12px 0}
+.public-info-heading p{color:#6d8298;line-height:1.7}
+.faq-list{max-width:820px;margin:0 auto;display:grid;gap:12px}
+.faq-item{background:#fff;border:1px solid #e3ebf2;border-radius:13px;padding:18px 21px;box-shadow:0 5px 18px #163c5b08}
+.faq-item summary{cursor:pointer;font-weight:700;color:#173b58;line-height:1.5}
+.faq-item p{margin:13px 0 0;color:#6b8094;font-size:13px;line-height:1.75}
+.public-help-cta{max-width:820px;margin:25px auto 0;padding:22px 24px;border-radius:14px;background:#eef8fc;display:flex;align-items:center;justify-content:space-between;gap:18px;flex-wrap:wrap}
+.public-help-cta strong{color:#143c58}
+.public-help-cta p{margin:5px 0 0;color:#6b8094;font-size:12px}
+.public-help-cta a{font-size:12px;font-weight:700}
+.about-hero{background:linear-gradient(125deg,#075c94,#079fd0);color:#fff;border-radius:22px;padding:46px clamp(25px,5vw,58px);box-shadow:0 18px 45px #0a62901c}
+.about-hero h1{font-size:48px;margin:12px 0 4px}
+.about-hero p{max-width:720px;color:#e4f6fc;line-height:1.75}
+.about-hero .about-lead{font-size:19px;font-weight:700;margin:0}
+.about-cards{display:grid;grid-template-columns:repeat(3,1fr);gap:18px;margin:24px 0}
+.about-cards article{background:#fff;border:1px solid #e3ebf2;border-radius:15px;padding:23px}
+.about-cards article>span{display:inline-grid;place-items:center;width:34px;height:34px;background:#eaf7fc;color:#078dbf;border-radius:10px;font-weight:800}
+.about-cards h2{font-size:17px;margin:16px 0 8px}
+.about-cards p,.about-disclaimer p{color:#6b8094;font-size:13px;line-height:1.75}
+.about-disclaimer{padding:21px 24px;border:1px solid #f0dfb9;background:#fffaf0;border-radius:14px}
+.about-disclaimer strong{color:#76571c}
+.about-disclaimer p{margin:8px 0 0}
+.about-back{margin-top:22px}
+.help-chat-bubble{
+  position:fixed;right:24px;bottom:22px;z-index:1000;border:0;border-radius:999px;
+  background:#173f43;color:#fff;box-shadow:0 10px 28px #0b29352b;
+  display:flex;align-items:center;gap:10px;padding:14px 20px;font-size:13px;font-weight:700;
+}
+.help-chat-bubble:hover{background:#0e555b;transform:translateY(-1px)}
+.help-bubble-icon{width:25px;height:25px;display:grid;place-items:center;border:1px solid #ffffff75;border-radius:50%;font-size:15px}
+.help-chat-panel{
+  position:fixed;right:24px;bottom:86px;z-index:1001;width:min(390px,calc(100vw - 28px));
+  height:min(570px,calc(100vh - 120px));background:#fff;border:1px solid #dce8e8;
+  border-radius:20px;box-shadow:0 20px 65px #092d3540;display:flex;flex-direction:column;overflow:hidden;
+}
+.help-chat-header{display:flex;align-items:center;gap:11px;padding:15px 17px;background:#173f43;color:#fff;flex:0 0 auto}
+.help-chat-header>div:nth-child(2){flex:1}
+.help-chat-header strong{display:block;font-size:13px}
+.help-chat-header small{display:block;color:#c8e0df;font-size:10px;margin-top:3px}
+.help-chat-header>button{border:0;background:transparent;color:#fff;font-size:25px;line-height:1;padding:2px 6px}
+.help-chat-avatar{width:38px;height:38px;border-radius:50%;background:#dff1e9;color:#17494b;display:grid;place-items:center;font-size:21px}
+.help-chat-body{padding:16px;overflow:auto;flex:1;background:#fff}
+.help-chat-welcome{background:#eef7f1;border-radius:13px;padding:15px;margin-bottom:15px;color:#274c43}
+.help-chat-welcome strong{font-size:13px}
+.help-chat-welcome p{font-size:11px;line-height:1.6;margin:6px 0 0;color:#688278}
+.help-chat-options{display:grid;gap:8px}
+.help-chat-options button{width:100%;text-align:left;border:1px solid #dce7e4;border-radius:999px;background:#fff;color:#526b67;padding:10px 13px;font-size:11px}
+.help-chat-options button:hover{border-color:#79b6ad;background:#f5fbf9;color:#1c5a54}
+.help-chat-options.compact{margin-top:12px;grid-template-columns:1fr 1fr}
+.help-chat-options.compact button{border-radius:9px;font-size:10px}
+.help-chat-message{max-width:88%;width:fit-content;background:#f0f5f3;color:#38534d;padding:10px 12px;border-radius:12px 12px 12px 3px;font-size:11px;line-height:1.6;margin:9px 0}
+.help-chat-message.user{margin-left:auto;background:#e5f5fb;color:#19516a;border-radius:12px 12px 3px 12px}
+.help-chat-input{display:flex;align-items:center;gap:8px;padding:11px 13px;border-top:1px solid #e7eeeb;flex:0 0 auto}
+.help-chat-input input{border:1px solid #dce7e4;border-radius:999px;padding:11px 14px;font-size:11px}
+.help-chat-input button{width:39px;height:39px;flex:0 0 39px;border:0;border-radius:50%;background:#173f43;color:#fff;font-size:18px}
+.help-chat-caption{text-align:center;color:#94a6a1;font-size:9px;padding:0 10px 10px}
+@media(max-width:760px){
+  .public-header{padding:12px 16px;align-items:flex-start;flex-direction:column;gap:9px}
+  .public-header nav{width:100%;justify-content:space-between;gap:3px}
+  .public-header nav a{padding:8px 7px;font-size:10px}
+  .public-header nav a span{display:inline}
+  .workspace-header-actions{margin:0 auto 0 0;gap:10px}
+  .public-info-page{padding:34px 18px 55px}
+  .public-info-heading h1{font-size:30px}
+  .about-hero{padding:32px 24px}
+  .about-hero h1{font-size:38px}
+  .about-cards{grid-template-columns:1fr}
+  .help-chat-bubble{right:14px;bottom:14px;padding:12px 16px}
+  .help-chat-panel{right:14px;bottom:75px;width:calc(100vw - 28px);height:min(560px,calc(100vh - 95px))}
+}
+
+.approved-password-share{display:flex;flex-direction:column;gap:7px;min-width:170px;white-space:normal}
+.approved-password-share small{font-size:10px;color:#68819a;line-height:1.5}
+.approved-password-share code{display:block;padding:8px;border-radius:7px;background:#f0f7f4;color:#165c48;overflow-wrap:anywhere;font-size:11px}
+.approved-password-share button{align-self:flex-start;font-size:10px;padding:8px 11px}
+
+
+/* Verificación adicional para entregar credenciales de acceso una sola vez. */
+.credential-claim-form{display:grid;gap:12px;margin-top:16px;padding-top:14px;border-top:1px solid #dcebe4}
+.credential-claim-form label{display:flex;flex-direction:column;gap:7px;font-size:12px;font-weight:650;color:#18344d}
+.credential-claim-form input{width:100%;padding:11px 12px;border:1px solid #d4e0e9;border-radius:9px;font:inherit;font-size:13px;background:#fff;color:#10243b}
+.credential-claim-form input:focus{outline:2px solid #09a6dd;outline-offset:2px}
+.credential-reveal{display:flex;flex-direction:column;gap:10px;margin:18px 0;padding:18px;border:1px solid #bfe9d4;border-radius:13px;background:#effaf5;color:#1a5944}
+.credential-reveal strong{font-size:14px;line-height:1.45}
+.credential-reveal code{display:block;padding:12px;border-radius:8px;background:#fff;color:#155b45;border:1px dashed #9ed8ba;font-size:15px;font-weight:750;letter-spacing:.04em;overflow-wrap:anywhere}
+.credential-reveal button{align-self:flex-start}
+.credential-reveal p{margin:0;color:#587b6c;font-size:11px;line-height:1.6}

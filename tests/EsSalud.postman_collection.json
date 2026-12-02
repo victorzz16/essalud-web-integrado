@@ -31,9 +31,204 @@
     {
       "key": "appointmentId",
       "value": "1"
+    },
+    {
+      "key": "requestId",
+      "value": "1",
+      "type": "string"
+    },
+    {
+      "key": "newPassword",
+      "value": "NuevaClave-Prueba-2026",
+      "type": "string"
     }
   ],
   "item": [
+    {
+      "name": "00 Opciones públicas para solicitudes",
+      "request": {
+        "method": "GET",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "url": "{{baseUrl}}/auth/options"
+      }
+    },
+    {
+      "name": "01 Solicitar credenciales como asegurado",
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "url": "{{baseUrl}}/auth/requests",
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"type\": \"PACIENTE\",\n  \"name\": \"Paciente de prueba\",\n  \"dni\": \"92345678\",\n  \"email\": \"paciente.solicitud@test.pe\",\n  \"facilityCode\": \"LIMA-REBA\",\n  \"requestPassword\": \"ClavePrivada-Prueba-2026\"\n}"
+        }
+      }
+    },
+    {
+      "name": "01B Revisar estado de solicitud (público)",
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "url": "{{baseUrl}}/auth/requests/status",
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"dni\": \"92345678\",\n  \"email\": \"paciente.solicitud@test.pe\"\n}"
+        },
+        "description": "Devuelve el estado y, si está aprobada, indica si se puede recuperar la contraseña temporal. No revela contraseñas."
+      }
+    },
+    {
+      "name": "01C Recuperar contraseña temporal con clave privada",
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "url": "{{baseUrl}}/auth/requests/retrieve-credentials",
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"dni\": \"92345678\",\n  \"email\": \"paciente.solicitud@test.pe\",\n  \"requestPassword\": \"ClavePrivada-Prueba-2026\"\n}"
+        },
+        "description": "Solo funciona cuando la solicitud está APROBADA y aún no se han entregado las credenciales. La contraseña se muestra una sola vez."
+      }
+    },
+    {
+      "name": "02 Consultar solicitudes (administrador)",
+      "request": {
+        "method": "GET",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "url": "{{baseUrl}}/admin/access-requests",
+        "auth": {
+          "type": "bearer",
+          "bearer": [
+            {
+              "key": "token",
+              "value": "{{token}}",
+              "type": "string"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "03 Aprobar solicitud (administrador)",
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "url": "{{baseUrl}}/admin/access-requests/{{requestId}}/approve",
+        "auth": {
+          "type": "bearer",
+          "bearer": [
+            {
+              "key": "token",
+              "value": "{{token}}",
+              "type": "string"
+            }
+          ]
+        },
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"password\": \"Temporal-Prueba-2026\"\n}"
+        },
+        "description": "Aprueba la solicitud y asigna la contraseña temporal. El sistema la cifra hasta que el solicitante verifique su contraseña de solicitud."
+      }
+    },
+    {
+      "name": "04 Solicitar acceso profesional",
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "url": "{{baseUrl}}/auth/requests",
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"type\": \"MEDICO\",\n  \"name\": \"Profesional de prueba\",\n  \"dni\": \"92345679\",\n  \"email\": \"medico.solicitud@test.pe\",\n  \"specialtyId\": 1,\n  \"facilityCode\": \"LIMA-REBA\",\n  \"requestPassword\": \"ClavePrivada-Medico-2026\"\n}"
+        }
+      }
+    },
+    {
+      "name": "05 Cambiar contraseña temporal (usuario autenticado)",
+      "request": {
+        "method": "PATCH",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "url": "{{baseUrl}}/me/password",
+        "auth": {
+          "type": "bearer",
+          "bearer": [
+            {
+              "key": "token",
+              "value": "{{token}}",
+              "type": "string"
+            }
+          ]
+        },
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"currentPassword\": \"Temporal-Prueba-2026\",\n  \"newPassword\": \"NuevaClave-Prueba-2026\"\n}"
+        }
+      }
+    },
+    {
+      "name": "06 Rechazar solicitud (administrador)",
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "url": "{{baseUrl}}/admin/access-requests/{{requestId}}/reject",
+        "auth": {
+          "type": "bearer",
+          "bearer": [
+            {
+              "key": "token",
+              "value": "{{token}}",
+              "type": "string"
+            }
+          ]
+        },
+        "description": "Rechaza una solicitud pendiente. Este endpoint no requiere cuerpo JSON."
+      }
+    },
     {
       "name": "01 Iniciar sesión (guarda token)",
       "request": {

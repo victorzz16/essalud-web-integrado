@@ -47,13 +47,20 @@ public class Errors {
         return ResponseEntity.badRequest().body(Map.of("message", message));
     }
 
-    @ExceptionHandler({
-        IllegalArgumentException.class,
-        org.springframework.http.converter.HttpMessageNotReadableException.class
-    })
-    ResponseEntity<?> invalid() {
+    @ExceptionHandler(IllegalArgumentException.class)
+    ResponseEntity<?> invalidArgument(IllegalArgumentException exception) {
+        String detail = exception.getMessage();
         return ResponseEntity.badRequest().body(
-            Map.of("message", "Revisa los campos y el formato de los datos.")
+            Map.of("message", detail == null || detail.isBlank()
+                ? "Revisa los campos y el formato de los datos."
+                : detail)
+        );
+    }
+
+    @ExceptionHandler(org.springframework.http.converter.HttpMessageNotReadableException.class)
+    ResponseEntity<?> unreadableBody() {
+        return ResponseEntity.badRequest().body(
+            Map.of("message", "El contenido enviado no tiene el formato esperado. Actualiza la página e inténtalo nuevamente.")
         );
     }
 
